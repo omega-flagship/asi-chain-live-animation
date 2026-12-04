@@ -28,6 +28,29 @@ submission, even if the validator receives it later. It stays visible through
 quiet minutes and page reloads. Each queue’s contribution resets when that
 queue restarts. A dash means the total is unavailable.
 
+## Run in Docker
+
+On the Linux host running the shard, start the standalone observatory with
+Docker Compose:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open [the Docker observatory](http://127.0.0.1:18765/). The image includes
+chain-tools. Compose uses host networking so the app can reach the observer
+and queue ports published on loopback. A socket proxy allows the app to
+inspect the local shard containers and read node logs.
+
+The page stays available when the shard is stopped and reconnects when the
+observer returns. Container health checks the web server. The page and
+`GET /api/view` report shard connectivity separately.
+
+Set `OBSERVATORY_PORT` to change the web port, or `CHAIN_OBSERVER_URL` to
+select another loopback observer. For a rootless Docker daemon, set
+`DOCKER_SOCKET` to its Unix socket path. Stop the observatory and its proxy
+with `docker compose down`.
+
 ## Run locally
 
 Use Python 3.12 or later. From this checkout, with the updated sibling

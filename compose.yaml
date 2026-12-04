@@ -1,0 +1,44 @@
+services:
+  observatory:
+    build: .
+    image: asi-chain-live-animation-observatory:local
+    pull_policy: never
+    network_mode: host
+    command: ["--port", "${OBSERVATORY_PORT:-18765}"]
+    environment:
+      CHAIN_OBSERVER_URL: ${CHAIN_OBSERVER_URL:-http://127.0.0.1:40453}
+      CHAIN_NETWORK_ID: ${CHAIN_NETWORK_ID:-testnet}
+      CHAIN_SHARD_ID: ${CHAIN_SHARD_ID:-root}
+      DOCKER_HOST: unix:///run/shard-docker/api.sock
+    volumes:
+      - shard-docker:/run/shard-docker:ro
+    depends_on:
+      - shard-logs
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:${OBSERVATORY_PORT:-18765}/', timeout=2).close()"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  shard-logs:
+    image: asi-chain-live-animation-observatory:local
+    pull_policy: never
+    entrypoint: ["python", "docker/shard_logs.py"]
+    command: []
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - shard-docker:/run/shard-docker
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  shard-docker:
