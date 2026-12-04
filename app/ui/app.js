@@ -68,6 +68,35 @@ let polling = false,
   sequence = 0;
 const { appChannel: channel, appHostOrigin: origin } = document.documentElement.dataset;
 const embedded = Boolean(channel && origin);
+let walletChoice = '', walletOptions = '', selectionVersion = 0;
+const picker = el('wallet-network');
+function renderPicker(wallet) {
+  el('wallet-picker').hidden = !wallet;
+  if (!wallet) {
+    walletOptions = '';
+    return;
+  }
+  const key = JSON.stringify([wallet.profiles, wallet.default, walletChoice]);
+  if (key === walletOptions) return;
+  walletOptions = key;
+  const assigned = wallet.profiles.find((p) => p.id === wallet.default);
+  picker.replaceChildren(new Option('Follow wallet · ' + (assigned?.name || 'Unavailable'), ''));
+  for (const p of wallet.profiles) picker.add(new Option(p.name, p.id));
+  if (walletChoice && !wallet.profiles.some((p) => p.id === walletChoice)) {
+    const removed = new Option('Removed network', walletChoice);
+    removed.disabled = true;
+    picker.add(removed);
+  }
+  picker.value = walletChoice;
+}
+picker.onchange = () => {
+  walletChoice = picker.value;
+  selectionVersion++;
+  render({items: [{id: 'shard', kind: 'shard', source: 'wallet', state: 'offline', counts: {}, events: [],
+    walletNetworks: sample?.walletNetworks}]});
+  state('loading', 'Connecting');
+  poll();
+};
 const utc = (at) => new Date(at).toISOString().slice(11, 19);
 function tick() {
   el('utc').textContent = utc(Date.now());
@@ -141,7 +170,7 @@ function directory(next) {
       return btn;
     }),
   );
-  if (!nodes.length) list.append(element('p', 'No connected nodes reported.', 'empty'));
+  if (!nodes.length) list.append(element('p', sample?.source === 'rpc' ? 'No validators reported.' : 'No connected nodes reported.', 'empty'));
   if (previous) [...list.children].find((n) => n.dataset.id === previous)?.focus({ preventScroll: true });
 }
 function renderFeed() {
@@ -164,7 +193,9 @@ function renderFeed() {
         sig.style.setProperty('--signal', map.signal[kind]);
         signalCell.append(sig);
         const route = element('td', undefined, 'route');
-        route.append(map.nodeName(e.from), element('span', '→', 'direction'), map.nodeName(e.to));
+        route.append(map.nodeName(e.from));
+        if (sample.source === 'rpc') route.title = e.from;
+        else route.append(element('span', '→', 'direction'), map.nodeName(e.to));
         const block = element('td');
         const ref = e.deploy || e.block;
         block.title = ref;
@@ -176,6 +207,7 @@ function renderFeed() {
         const stamp = element('td', utc(at));
         stamp.title = new Date(at).toISOString();
         row.append(stamp, signalCell, route, block);
+        if (sample.source === 'rpc') row.append(element('td', Number.isInteger(e.includedDeploys) ? number.format(e.includedDeploys) : '—'));
         return row;
       }),
     );
@@ -186,11 +218,15 @@ function renderFeed() {
   el('quiet').textContent =
     sample?.state === 'offline'
       ? 'Observer offline.'
+      : sample?.source === 'rpc' && sample.state === 'partial'
+        ? 'Block summaries unavailable.'
+      : sample?.source === 'rpc' && !enabled.has('proposal')
+        ? 'Enable block proposals to see observed blocks.'
       : !enabled.size
         ? 'Enable a signal channel to see its events.'
         : selected
           ? 'No matching events for ' + map.nodeName(selected) + ' in the recent stream.'
-          : 'Listening for shard events…';
+          : sample?.source === 'rpc' ? 'No proposals observed in the last minute.' : 'Listening for shard events…';
 }
 el('more').onclick = () => {
   more = !more;
@@ -243,7 +279,28 @@ function state(value, label, note = '') {
 function render(graph) {
   const root = graph?.items?.find((n) => n.kind === 'shard');
   if (!root || !Array.isArray(root.events)) throw new Error('Invalid shard view');
+  if (root.scope !== sample?.scope) {
+    lastSeen.clear();
+    lastSampleAt = 0;
+    feedKey = '';
+    selected = null;
+    more = false;
+    el('clear-node').hidden = true;
+    map.setFilter(enabled, selected);
+    map.clear();
+    delete el('nodes').dataset.ready;
+  }
   sample = root;
+  renderPicker(root.walletNetworks);
+  const remote = root.source === 'rpc';
+  el('source').textContent = remote ? 'Remote RPC' : root.source === 'wallet' ? 'Chain Wallet' : 'Local shard';
+  el('node-unit').textContent = remote ? 'Validators' : 'Nodes';
+  el('directory-label').textContent = remote ? 'Validator directory' : 'Node directory';
+  el('route-label').textContent = remote ? 'Block author' : 'Route';
+  el('reference-label').textContent = remote ? 'Block' : 'Block / deploy';
+  el('included-label').hidden = !remote;
+  el('sky').setAttribute('aria-label', remote ? 'Orbiting validators. A blue ring marks a newly observed block at its author.' :
+    'Orbiting shard nodes, peer block transfers and inbound external deploys.');
   const members = graph.items
     .filter((n) => n.kind === 'node')
     .sort((a, b) => {
@@ -254,23 +311,33 @@ function render(graph) {
   map.setNodes(nodes);
   el('tip').textContent = root.tip == null ? '—' : number.format(root.tip);
   el('finalized').textContent = root.finalized == null ? '—' : number.format(root.finalized);
-  el('node-count').textContent = root.state === 'offline' ? '—' : String(nodes.length).padStart(2, '0');
+  el('node-count').textContent = root.state === 'offline' || (remote && root.state === 'partial') ? '—' : String(nodes.length).padStart(2, '0');
   el('network').textContent = root.network || '—';
   el('shard').textContent = root.shard || '—';
   const issues = nodes.filter((n) => n.issue).map((n) => map.nodeName(n.id) + ' · ' + n.issue);
   if (root.state === 'offline') state('offline', 'Offline', root.note || 'Observer unavailable.');
   else if (root.state === 'partial')
-    state('partial', 'Partial feed', issues.join(' / ') || 'Observer has no node telemetry.');
+    state('partial', 'Partial feed', root.note || issues.join(' / ') || 'Observer has no node telemetry.');
+  else if (remote)
+    state('live', 'Live RPC', 'Blue rings mark new blocks at their signing validators. Peer verdicts and deploy intake require node telemetry.');
   else state('live', 'Live feed');
-  for (const [kind, c] of counts)
-    c.textContent = root.state === 'offline' ? '—' : number.format(root.counts[kind] || 0);
+  for (const [kind, c] of counts) {
+    const btn = c.parentElement;
+    btn.disabled = remote && kind !== 'proposal';
+    const hint = btn.disabled ? 'Unavailable from block summaries.' :
+      remote ? 'A signed block appeared in the remote RPC.' : channels[kind].hint;
+    btn.title = hint + (btn.disabled ? '' : ' Toggle visibility.');
+    c.textContent = root.state === 'offline' || root.counts[kind] == null ? '—' : number.format(root.counts[kind]);
+  }
   const queueTotal = el('queue-accepted');
   queueTotal.textContent = Number.isSafeInteger(root.queueAccepted) ? number.format(root.queueAccepted) : '—';
   queueTotal.title = Number.isSafeInteger(root.queueAccepted)
     ? 'Signed deploys accepted across the connected validators’ queues since each queue started.'
     : 'Queue totals unavailable.';
   const fresh = root.events.filter(
-    (e) => lastSeen.get(e.id) !== e.type && (e.decidedAt ?? e.at) >= root.at - (lastSampleAt ? 6500 : 2000),
+    (e) => lastSeen.get(e.id) !== e.type && (remote && lastSampleAt
+      ? e.at >= lastSampleAt - 12000
+      : (e.decidedAt ?? e.at) >= root.at - (lastSampleAt ? 6500 : 2000)),
   );
   if (root.state === 'offline') map.clear();
   else map.add(fresh, lastSeen);
@@ -291,16 +358,21 @@ function requestGraph() {
         reject(new Error('Hive request timed out'));
       }, 60000);
     pending = { id, resolve, reject, timer };
-    parent.postMessage({ type: 'app-request', channel, id, op: 'view', body: { stage: 'unfold' } }, origin);
+    const body = { stage: 'unfold' };
+    if (walletChoice) body.focus = 'network:' + walletChoice;
+    parent.postMessage({ type: 'app-request', channel, id, op: 'view', body }, origin);
   });
 }
 async function poll() {
   if (polling || document.hidden || !started) return;
   clearTimeout(pollTimer);
   polling = true;
+  const version = selectionVersion;
   try {
-    render(await requestGraph());
+    const graph = await requestGraph();
+    if (version === selectionVersion) render(graph);
   } catch {
+    if (version !== selectionVersion) return;
     map.clear();
     lastSampleAt = 0;
     state(
@@ -312,7 +384,7 @@ async function poll() {
     );
   } finally {
     polling = false;
-    if (!document.hidden) pollTimer = setTimeout(poll, 2100);
+    if (!document.hidden) pollTimer = setTimeout(poll, version === selectionVersion ? 2100 : 0);
   }
 }
 function begin() {

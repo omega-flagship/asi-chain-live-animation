@@ -12,6 +12,7 @@ const named = {
   'rnode.readonly': { slot: 3, color: '#c694e6' },
 };
 function nodeName(id) {
+  if (/^[a-f0-9]{64,132}$/i.test(id)) return id.slice(0, 8) + '…' + id.slice(-6);
   if (id === 'external') return 'External submitter';
   if (id === 'rnode.readonly') return 'Observer';
   if (id === 'rnode.bootstrap') return 'Bootstrap';
@@ -190,6 +191,19 @@ function flight(f) {
     (selected && f.from !== selected && f.to !== selected)
   )
     return;
+  if (f.type === 'proposal' && !f.to) {
+    const author = spots.get(f.from);
+    if (!author) return;
+    ctx.save();
+    ctx.globalAlpha = 1 - fraction;
+    ctx.strokeStyle = signal.proposal;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(author.x, author.y, 7 + fraction * 26, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   const a = f.type === 'deploy' ? edgePoint(f.entryAngle) : spots.get(f.from),
     b = spots.get(f.to);
   if (!a || !b) return;

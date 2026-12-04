@@ -150,6 +150,24 @@ h1 {
   color: #596172;
   font-weight: 400;
 }
+#wallet-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+#wallet-network {
+  max-width: 100%;
+  padding: 5px 8px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+}
 .chip {
   display: inline-flex;
   align-items: center;

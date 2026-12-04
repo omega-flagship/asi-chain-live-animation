@@ -16,8 +16,10 @@
   </header>
   <main>
     <header class="overview">
-      <div><h1>Shard observatory</h1><div class="identity"><span class="chip"><i></i>Local shard</span><span>f1r3node-rust</span><b>/</b><span id="network">—</span><b>/</b><span id="shard">—</span></div></div>
-      <dl class="vitals"><div><dt>Block height</dt><dd id="tip">—</dd></div><div><dt>Finalized</dt><dd id="finalized">—</dd></div><div><dt>Nodes</dt><dd id="node-count">—</dd></div></dl>
+      <div><h1>Shard observatory</h1>
+        <label id="wallet-picker" hidden>Chain Wallet network <select id="wallet-network"></select></label>
+        <div class="identity"><span class="chip"><i></i><span id="source">Shard</span></span><span>f1r3node-rust</span><b>/</b><span id="network">—</span><b>/</b><span id="shard">—</span></div></div>
+      <dl class="vitals"><div><dt>Block height</dt><dd id="tip">—</dd></div><div><dt>Finalized</dt><dd id="finalized">—</dd></div><div><dt id="node-unit">Nodes</dt><dd id="node-count">—</dd></div></dl>
     </header>
     <p id="notice" role="status" hidden></p>
     <div class="workspace">
@@ -42,14 +44,14 @@
           </div>
         </section>
         <section class="panel directory" aria-labelledby="directory-title">
-          <header class="panel-head"><h2 id="directory-title"><span data-icon="nodes"></span>Node directory</h2><button id="clear-node" class="plain" hidden>Clear</button></header>
+          <header class="panel-head"><h2 id="directory-title"><span data-icon="nodes"></span><span id="directory-label">Node directory</span></h2><button id="clear-node" class="plain" hidden>Clear</button></header>
           <div id="nodes" class="node-list"><p class="empty">Waiting for the observer…</p></div>
         </section>
       </aside>
     </div>
     <section class="panel feed" aria-labelledby="feed-title">
       <header class="panel-head"><h2 id="feed-title"><span data-icon="pulse"></span>Event stream</h2><button id="more" class="plain" hidden>Show more</button></header>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Time <small>UTC</small></th><th scope="col">Signal</th><th scope="col">Route</th><th scope="col">Block / deploy</th></tr></thead><tbody id="events"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Time <small>UTC</small></th><th scope="col">Signal</th><th scope="col" id="route-label">Route</th><th scope="col" id="reference-label">Block / deploy</th><th scope="col" id="included-label" hidden>Included deploys</th></tr></thead><tbody id="events"></tbody></table></div>
       <p class="empty" id="quiet">Waiting for shard events…</p>
     </section>
   </main>
