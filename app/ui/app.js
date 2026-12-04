@@ -19,8 +19,9 @@ const channels = {
   },
 };
 const icons = {
-  hive: '<path d="m16 2 11 6.4v13L16 28 5 21.4v-13Z"/><path d="m5 8.5 11 6.3 11-6.3M16 14.8v13M10.5 5.3l11 6.4v6.5l-5.5 3.2-5.5-3.2v-6.5L21.5 5.3"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  alert: '<path d="m12 3 10 18H2Z"/><path d="M12 9v5m0 3v.2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.2"/>',
+  chevron: '<path d="m9 4 8 8-8 8"/>',
   orbit:
     '<ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-33 12 12)"/><circle cx="12" cy="12" r="2.7"/><circle cx="18" cy="6" r="1.8" fill="currentColor"/>',
   signals: '<path d="M3 18h3M3 12h7M3 6h12M10 18h11M14 12h7M19 6h2"/>',
@@ -34,7 +35,7 @@ const icons = {
   pulse: '<path d="M2 13h5l3-7 4 13 3-8 2 2h3"/>',
 };
 function icon(name) {
-  const box = name === 'hive' ? '0 0 32 31' : '0 0 24 24';
+  const box = '0 0 24 24';
   return (
     '<svg aria-hidden="true" viewBox="' +
     box +
@@ -56,11 +57,9 @@ const enabled = new Set(Object.keys(channels)),
 let sample = null,
   nodes = [],
   selected = null,
-  more = false,
   zoom = 1,
   lastSeen = new Map(),
-  lastSampleAt = 0,
-  feedKey = '';
+  lastSampleAt = 0;
 let polling = false,
   pollTimer = 0,
   started = false,
@@ -98,6 +97,7 @@ picker.onchange = () => {
   poll();
 };
 const utc = (at) => new Date(at).toISOString().slice(11, 19);
+const stream = globalThis.eventStream({map, channels, enabled, select: el, element, icon, utc});
 function tick() {
   el('utc').textContent = utc(Date.now());
 }
@@ -123,8 +123,7 @@ for (const [kind, meta] of Object.entries(channels)) {
 }
 function updateFilter() {
   map.setFilter(enabled, selected);
-  feedKey = '';
-  renderFeed();
+  stream.render(sample, nodes, selected);
 }
 function selectNode(id) {
   selected = id === selected ? null : id;
@@ -157,7 +156,7 @@ function directory(next) {
         element(
           'span',
           n.issue
-            ? 'No feed'
+            ? (map.isTruncated(n) ? 'Partial' : 'No feed')
             : n.role === 'Observer'
               ? 'Read-only'
               : n.role === 'Bootstrap'
@@ -173,65 +172,6 @@ function directory(next) {
   if (!nodes.length) list.append(element('p', sample?.source === 'rpc' ? 'No validators reported.' : 'No connected nodes reported.', 'empty'));
   if (previous) [...list.children].find((n) => n.dataset.id === previous)?.focus({ preventScroll: true });
 }
-function renderFeed() {
-  const history = sample?.events || [];
-  const filtered = history.filter(
-    (e) =>
-      (enabled.has(e.type) || (e.proposed && enabled.has('proposal'))) &&
-      (!selected || e.from === selected || e.to === selected),
-  );
-  const rows = filtered.slice(more ? -50 : -6).reverse();
-  const key = rows.map((e) => e.id + '/' + e.type).join('|') + '/' + more;
-  if (key !== feedKey) {
-    feedKey = key;
-    el('events').replaceChildren(
-      ...rows.map((e) => {
-        const kind = enabled.has(e.type) ? e.type : 'proposal';
-        const row = element('tr'),
-          signalCell = element('td');
-        const sig = element('span', channels[kind].singular, 'signal');
-        sig.style.setProperty('--signal', map.signal[kind]);
-        signalCell.append(sig);
-        const route = element('td', undefined, 'route');
-        route.append(map.nodeName(e.from));
-        if (sample.source === 'rpc') route.title = e.from;
-        else route.append(element('span', '→', 'direction'), map.nodeName(e.to));
-        const block = element('td');
-        const ref = e.deploy || e.block;
-        block.title = ref;
-        if (e.height != null) block.append(element('span', '#' + number.format(e.height), 'block-no'));
-        const short = e.deploy ? '…' + ref.slice(-10) : ref.slice(0, 10) + '…';
-        block.append(element('span', short, e.height != null ? 'block-code' : ''));
-        row.title = e.detail + ' · ' + ref;
-        const at = kind === 'proposal' ? e.at : (e.decidedAt ?? e.at);
-        const stamp = element('td', utc(at));
-        stamp.title = new Date(at).toISOString();
-        row.append(stamp, signalCell, route, block);
-        if (sample.source === 'rpc') row.append(element('td', Number.isInteger(e.includedDeploys) ? number.format(e.includedDeploys) : '—'));
-        return row;
-      }),
-    );
-  }
-  el('more').hidden = filtered.length <= 6;
-  el('more').textContent = more ? 'Show fewer' : 'Show more';
-  el('quiet').hidden = rows.length > 0;
-  el('quiet').textContent =
-    sample?.state === 'offline'
-      ? 'Observer offline.'
-      : sample?.source === 'rpc' && sample.state === 'partial'
-        ? 'Block summaries unavailable.'
-      : sample?.source === 'rpc' && !enabled.has('proposal')
-        ? 'Enable block proposals to see observed blocks.'
-      : !enabled.size
-        ? 'Enable a signal channel to see its events.'
-        : selected
-          ? 'No matching events for ' + map.nodeName(selected) + ' in the recent stream.'
-          : sample?.source === 'rpc' ? 'No proposals observed in the last minute.' : 'Listening for shard events…';
-}
-el('more').onclick = () => {
-  more = !more;
-  renderFeed();
-};
 function pauseLabel() {
   const btn = el('pause');
   btn.firstElementChild.innerHTML = icon(map.paused ? 'play' : 'pause');
@@ -270,11 +210,44 @@ el('expand').onclick = expand;
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.body.classList.contains('expanded')) expand();
 });
-function state(value, label, note = '') {
+let detailKey = '';
+function showDetails(open) {
+  el('notice-details').hidden = !open;
+  el('notice-toggle').setAttribute('aria-expanded', String(open));
+  el('notice-toggle').textContent = open ? 'Hide details' : 'Show details';
+}
+el('notice-toggle').onclick = () => showDetails(el('notice-details').hidden);
+function state(value, label, note = '', title = '', issues = []) {
   el('status').dataset.state = value;
   el('status').textContent = label;
-  el('notice').textContent = note;
-  el('notice').hidden = !note;
+  const notice = el('notice');
+  notice.dataset.state = value;
+  notice.hidden = !note && !title;
+  el('notice-title').textContent = title;
+  el('notice-title').hidden = !title;
+  el('notice-message').textContent = note;
+  notice.querySelector('[data-icon]').innerHTML = icon(value === 'live' ? 'info' : 'alert');
+  const key = JSON.stringify(issues);
+  if (key !== detailKey) {
+    detailKey = key;
+    showDetails(false);
+    el('notice-toggle').hidden = !issues.length;
+    el('notice-details').replaceChildren(...issues.map(line => element('li', line)));
+  }
+}
+function partialNotice(root, members) {
+  const affected = members.filter(n => n.issue);
+  const issues = affected.map(n => n.id + ' · ' + n.issue);
+  const missing = affected.filter(n => !map.isTruncated(n));
+  const allMissing = missing.length && missing.length === affected.length;
+  const title = affected.length ? (allMissing
+    ? missing.length + ' of ' + members.length + (members.length === 1 ? ' node sends' : ' nodes send') + ' no telemetry'
+    : affected.length + ' of ' + members.length + ' nodes with incomplete telemetry') : '';
+  const reasons = [...new Set(affected.map(n => n.issue))];
+  const reason = reasons.length === 1 ? reasons[0] : '';
+  const note = root.note || (reason === 'No local container mapping' ? 'Map the listed hosts to local containers to receive their telemetry.' : reason) ||
+    (affected.length ? 'Telemetry is incomplete for the listed nodes.' : 'Observer has no node telemetry.');
+  state('partial', 'Partial feed', note, title, issues);
 }
 function render(graph) {
   const root = graph?.items?.find((n) => n.kind === 'shard');
@@ -282,9 +255,8 @@ function render(graph) {
   if (root.scope !== sample?.scope) {
     lastSeen.clear();
     lastSampleAt = 0;
-    feedKey = '';
+    stream.reset();
     selected = null;
-    more = false;
     el('clear-node').hidden = true;
     map.setFilter(enabled, selected);
     map.clear();
@@ -296,9 +268,6 @@ function render(graph) {
   el('source').textContent = remote ? 'Remote RPC' : root.source === 'wallet' ? 'Chain Wallet' : 'Local shard';
   el('node-unit').textContent = remote ? 'Validators' : 'Nodes';
   el('directory-label').textContent = remote ? 'Validator directory' : 'Node directory';
-  el('route-label').textContent = remote ? 'Block author' : 'Route';
-  el('reference-label').textContent = remote ? 'Block' : 'Block / deploy';
-  el('included-label').hidden = !remote;
   el('sky').setAttribute('aria-label', remote ? 'Orbiting validators. A blue ring marks a newly observed block at its author.' :
     'Orbiting shard nodes, peer block transfers and inbound external deploys.');
   const members = graph.items
@@ -308,16 +277,15 @@ function render(graph) {
       return order[a.role] - order[b.role] || a.id.localeCompare(b.id, undefined, { numeric: true });
     });
   directory(members);
-  map.setNodes(nodes);
+  map.setSnapshot(nodes, root);
   el('tip').textContent = root.tip == null ? '—' : number.format(root.tip);
   el('finalized').textContent = root.finalized == null ? '—' : number.format(root.finalized);
   el('node-count').textContent = root.state === 'offline' || (remote && root.state === 'partial') ? '—' : String(nodes.length).padStart(2, '0');
   el('network').textContent = root.network || '—';
   el('shard').textContent = root.shard || '—';
-  const issues = nodes.filter((n) => n.issue).map((n) => map.nodeName(n.id) + ' · ' + n.issue);
   if (root.state === 'offline') state('offline', 'Offline', root.note || 'Observer unavailable.');
   else if (root.state === 'partial')
-    state('partial', 'Partial feed', root.note || issues.join(' / ') || 'Observer has no node telemetry.');
+    partialNotice(root, nodes);
   else if (remote)
     state('live', 'Live RPC', 'Blue rings mark new blocks at their signing validators. Peer verdicts and deploy intake require node telemetry.');
   else state('live', 'Live feed');
@@ -343,7 +311,7 @@ function render(graph) {
   else map.add(fresh, lastSeen);
   lastSampleAt = root.state === 'offline' ? 0 : root.at;
   lastSeen = new Map(root.events.map((e) => [e.id, e.type]));
-  renderFeed();
+  stream.render(sample, nodes, selected);
 }
 function requestGraph() {
   if (!embedded)

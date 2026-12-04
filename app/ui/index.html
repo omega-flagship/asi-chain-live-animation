@@ -3,25 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0e18">
+  <meta name="theme-color" content="#130e1b">
   <title>Shard Observatory · OmegaHive</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="top-inner">
-      <div class="brand"><span class="brand-icon" data-icon="hive"></span>OmegaHive</div>
-      <div class="connection"><span id="status" role="status">Connecting</span><span class="clock"><span data-icon="clock"></span><time id="utc">--:--:--</time> UTC</span></div>
+      <h1 class="brand"><span class="brand-orb" aria-hidden="true"></span>Shard Observatory</h1>
     </div>
   </header>
   <main>
     <header class="overview">
-      <div><h1>Shard observatory</h1>
+      <div class="overview-info"><div class="overview-title"><h2>Overview</h2>
         <label id="wallet-picker" hidden>Chain Wallet network <select id="wallet-network"></select></label>
-        <div class="identity"><span class="chip"><i></i><span id="source">Shard</span></span><span>f1r3node-rust</span><b>/</b><span id="network">—</span><b>/</b><span id="shard">—</span></div></div>
+      </div>
+      <div class="identity"><span class="chip"><i></i><span id="source">Shard</span></span><span>f1r3node-rust</span><b>/</b><span id="network">—</span><b>/</b><span id="shard">—</span>
+        <span class="connection"><span id="status" role="status">Connecting</span><span aria-hidden="true">·</span><span><time id="utc">--:--:--</time> UTC</span></span>
+      </div></div>
       <dl class="vitals"><div><dt>Block height</dt><dd id="tip">—</dd></div><div><dt>Finalized</dt><dd id="finalized">—</dd></div><div><dt id="node-unit">Nodes</dt><dd id="node-count">—</dd></div></dl>
     </header>
-    <p id="notice" role="status" hidden></p>
+    <section id="notice" hidden aria-label="Feed notice">
+      <div class="notice-line"><span data-icon="alert" aria-hidden="true"></span><div class="notice-copy" role="status"><strong id="notice-title"></strong><span id="notice-message"></span></div>
+        <button id="notice-toggle" class="plain" aria-expanded="false" aria-controls="notice-details" hidden>Show details</button></div>
+      <ul id="notice-details" hidden></ul>
+    </section>
     <div class="workspace">
       <section class="panel orbit-panel" id="orbital" aria-labelledby="orbit-title">
         <header class="panel-head"><h2 id="orbit-title"><span data-icon="orbit"></span>Orbital map</h2>
@@ -51,10 +57,11 @@
     </div>
     <section class="panel feed" aria-labelledby="feed-title">
       <header class="panel-head"><h2 id="feed-title"><span data-icon="pulse"></span>Event stream</h2><button id="more" class="plain" hidden>Show more</button></header>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Time <small>UTC</small></th><th scope="col">Signal</th><th scope="col" id="route-label">Route</th><th scope="col" id="reference-label">Block / deploy</th><th scope="col" id="included-label" hidden>Included deploys</th></tr></thead><tbody id="events"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr id="event-columns"><th scope="col">Time UTC</th><th scope="col">Signal</th><th scope="col" id="route-label">Route</th><th scope="col" id="reference-label">Block / deploy</th></tr></thead><tbody id="events"></tbody></table></div>
       <p class="empty" id="quiet">Waiting for shard events…</p>
     </section>
   </main>
+  <script type="module" src="./stream.js"></script>
   <script type="module" src="./orbit.js"></script>
   <script type="module" src="./app.js"></script>
 </body>

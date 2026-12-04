@@ -1,8 +1,8 @@
 # Shard Observatory for OmegaHive
 
 In local mode, each star is a node reported by the F1R3node Rust observer. Comets travel
-between the peers involved in a block transfer, or enter from the edge when
-a node admits an external signed deploy. Select a node to follow its traffic.
+between the peers involved in a block transfer, or from the external submitters
+symbol to a node that admits a signed deploy. Select a node to follow its traffic.
 Each legend entry filters both the map and the event stream.
 
 | Legend | What the comet shows |
@@ -13,13 +13,16 @@ Each legend entry filters both the map and the event stream.
 | Deploy submission · white | A node admitted a signed deploy, including a deploy forwarded through its queue. |
 
 The **Finalized** counter tracks chain finality separately from individual peer
-confirmations. The event table shows one row per observed transfer and its latest
-result. A proposal can count in both the blue and green or red legend entries.
+confirmations. The local stream groups gossip by block. Expand a block to see
+its individual routes and verdicts. The confirmation count uses distinct receiving
+peers, including the observer and bootstrap. When the proposer is known, the
+denominator includes the other connected nodes and any observed confirming receivers.
+Deploy submissions appear as individual rows. A proposal can count in both the blue and green or red legend entries.
 A verdict received on a later poll updates the same transfer.
 
 Deploy intake identifies the receiving node and prints a shortened deploy
-signature. The edge entry represents an anonymous external submitter. Its
-position is illustrative. Hover over an event row for its recorded reference.
+signature. The external symbol groups observed receipts without identifying senders.
+Hover over a block or deploy reference to see its recorded value.
 
 The white legend count covers validator receipts in the last 60 seconds.
 **Deploys accepted by queues** sums the intake counters from the connected
