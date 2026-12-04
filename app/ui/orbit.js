@@ -2,16 +2,17 @@
 const canvas = document.getElementById('sky');
 const ctx = canvas.getContext('2d');
 const TAU = Math.PI * 2;
-const signal = { proposal: '#69a9ff', rejection: '#ff7586', confirmation: '#69dfa3', deploy: '#ffffff' };
+const signal = { proposal: '#69a9ff', rejection: '#ff7586', confirmation: '#4fc593', deploy: '#ffffff' };
 const palette = ['#84b6ff', '#b9a3ff', '#80d9d9', '#ebaa80', '#c696e8', '#b9d785'];
 const named = {
-  'rnode.validator1': { slot: 2, color: '#89b7ff' },
-  'rnode.validator2': { slot: 1, color: '#a5a3ff' },
-  'rnode.validator3': { slot: 4, color: '#83d7cc' },
-  'rnode.bootstrap': { slot: 0, color: '#ebb175' },
-  'rnode.readonly': { slot: 3, color: '#c694e6' },
+  'rnode.validator1': { color: '#89b7ff' },
+  'rnode.validator2': { color: '#a5a3ff' },
+  'rnode.validator3': { color: '#83d7cc' },
+  'rnode.bootstrap': { color: '#ebb175' },
+  'rnode.readonly': { color: '#c694e6' },
 };
 function nodeName(id) {
+  if (/^[a-f0-9]{64,132}$/i.test(id)) return id.slice(0, 8) + '…' + id.slice(-6);
   if (id === 'external') return 'External submitter';
   if (id === 'rnode.readonly') return 'Observer';
   if (id === 'rnode.bootstrap') return 'Bootstrap';
@@ -26,84 +27,41 @@ function hash(s) {
 function nodeColor(id) {
   return named[id]?.color || palette[hash(id) % palette.length];
 }
-function generator(seed) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
+const isTruncated = n => n.issue === 'Log window truncated';
+const noFeed = n => Boolean(n.issue) && !isTruncated(n);
+function shortName(id) {
+  return id.includes('.p2p.') ? id.split('.')[0] : nodeName(id);
+}
+// Initial positions follow the desktop hive map. Rotation keeps the same nodes in motion across polls.
+const localPositions = {
+  'rnode.validator1': [.402, .30], 'rnode.validator2': [.614, .32],
+  'rnode.validator3': [.51, .655], 'rnode.bootstrap': [.24, .60], 'rnode.readonly': [.766, .655],
+};
+function position(star) {
+  if (w < 550) {
+    const rows = Math.ceil(stars.length / 2);
+    const top = deployCount ? 80 : 35;
+    const spread = Math.max(0, h - top - 102);
+    const angle = elapsed * .05 + star.index;
+    const column = stars.length === 1 ? .5 : star.index % 2 ? .72 : .28;
+    const row = rows === 1 ? .5 : Math.floor(star.index / 2) / (rows - 1);
+    return {
+      x: w / 2 + ((column - .5) * w + Math.cos(angle) * 5) * zoom,
+      y: h / 2 + (top + row * spread - h / 2 + Math.sin(angle) * 4) * zoom,
+    };
+  }
+  const x = star.x - .5, y = star.y - .5;
+  const angle = elapsed * .009;
+  return {
+    x: w * (.5 + zoom * (x * Math.cos(angle) - y * .72 * Math.sin(angle))),
+    y: h * (.5 + zoom * (x / .72 * Math.sin(angle) + y * Math.cos(angle))),
   };
 }
-const random = generator(1077);
-const noiseTable = Float32Array.from({ length: 65536 }, random);
-function noise(x, y) {
-  const i = Math.floor(x),
-    j = Math.floor(y);
-  let dx = x - i,
-    dy = y - j;
-  dx *= dx * (3 - 2 * dx);
-  dy *= dy * (3 - 2 * dy);
-  const sample = (a, b) => noiseTable[((b & 255) << 8) + (a & 255)];
-  const a = sample(i, j) * (1 - dx) + sample(i + 1, j) * dx;
-  return a * (1 - dy) + (sample(i, j + 1) * (1 - dx) + sample(i + 1, j + 1) * dx) * dy;
-}
-function cloud(x, y) {
-  return (
-    noise(x, y) * 0.52 +
-    noise(x * 2.1, y * 2.1) * 0.27 +
-    noise(x * 4.4, y * 4.4) * 0.14 +
-    noise(x * 9, y * 9) * 0.07
-  );
-}
-function surface(w, h) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-}
-function backdrop(w, h) {
-  const field = surface(Math.max(2, Math.ceil(w / 3)), Math.max(2, Math.ceil(h / 3)));
-  const g = field.getContext('2d'),
-    pixels = g.createImageData(field.width, field.height);
-  for (let y = 0; y < field.height; y++)
-    for (let x = 0; x < field.width; x++) {
-      const u = x / field.width,
-        v = y / field.height,
-        n = cloud(u * 5 + 14, v * 4 + 32);
-      const warp = noise(u * 4 + 9, v * 3) * 0.26;
-      const band = Math.exp(-Math.pow((v - 0.78 + u * 0.56 - warp + 0.14) * 4.7, 2));
-      const gas = Math.max(0, n - 0.32) * band * 1.8;
-      const k = (y * field.width + x) * 4;
-      pixels.data[k] = 7 + gas * 30;
-      pixels.data[k + 1] = 10 + gas * 27;
-      pixels.data[k + 2] = 21 + n * 3 + gas * 58;
-      pixels.data[k + 3] = 255;
-    }
-  g.putImageData(pixels, 0, 0);
-  const sky = surface(w, h),
-    s = sky.getContext('2d');
-  s.drawImage(field, 0, 0, w, h);
-  const roll = generator(5042);
-  for (let i = 0; i < (w * h) / 430; i++) {
-    const x = roll() * w,
-      y = roll() * h,
-      power = roll() ** 3;
-    const rgb = roll() > 0.86 ? '241,209,180' : '185,205,245';
-    s.fillStyle = 'rgba(' + rgb + ',' + (0.16 + power * 0.58) + ')';
-    s.beginPath();
-    s.arc(x, y, 0.26 + power * 0.8, 0, TAU);
-    s.fill();
-    if (power > 0.975) {
-      s.fillRect(x - 2, y - 0.25, 4, 0.5);
-      s.fillRect(x - 0.25, y - 2, 0.5, 4);
-    }
-  }
-  return sky;
-}
-const phases = [2.68, 4.5, 5.91, 0.92, 3.61];
-const tilt = [-0.24, -0.16, -0.31, -0.23, -0.29];
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 let w = 0,
   h = 0,
-  sky = null,
+  latest = null,
+  deployCount = 0,
   stars = [],
   flights = [],
   labels = true,
@@ -116,69 +74,85 @@ let paused = matchMedia('(prefers-reduced-motion: reduce)').matches,
   frame = 0;
 let spots = new Map(),
   clickNode = () => {};
-function geometry() {
-  const radius = Math.min(w * 0.411, h * 0.92) * zoom;
-  return {
-    cx: w * 0.5,
-    cy: h * 0.515,
-    rx: radius,
-    ry: Math.min(h * 0.37, Math.min(w * 0.411, h * 0.92) * 0.63) * zoom,
-  };
-}
-function orbitPoint(star, angle, g) {
-  const u = Math.cos(angle) * star.radius,
-    v = Math.sin(angle) * star.radius;
-  return {
-    x: g.cx + g.rx * (u * Math.cos(star.tilt) - v * 0.58 * Math.sin(star.tilt)),
-    y: g.cy + g.ry * (u * Math.sin(star.tilt) * 1.65 + v * star.flat * Math.cos(star.tilt)),
-  };
-}
-function pathStar(star, g) {
-  ctx.beginPath();
-  for (let i = 0; i <= 180; i++) {
-    const p = orbitPoint(star, (i * TAU) / 180, g);
-    if (i) ctx.lineTo(p.x, p.y);
-    else ctx.moveTo(p.x, p.y);
-  }
-  ctx.strokeStyle = star.id === selected ? star.color + 'b3' : star.color + '43';
-  ctx.lineWidth = star.id === selected ? 1.4 : 0.85;
-  ctx.stroke();
-}
-function starGlow(p, star) {
-  const radius = star.id === selected ? 23 : 18,
-    glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-  glow.addColorStop(0, star.color);
-  glow.addColorStop(0.18, star.color + 'ce');
-  glow.addColorStop(0.4, star.color + '40');
-  glow.addColorStop(1, star.color + '00');
+function orb(p, color, radius) {
+  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+  glow.addColorStop(0, '#fffbff');
+  glow.addColorStop(.15, color);
+  glow.addColorStop(.38, color + 'a6');
+  glow.addColorStop(.68, color + '33');
+  glow.addColorStop(1, color + '00');
   ctx.fillStyle = glow;
   ctx.fillRect(p.x - radius, p.y - radius, radius * 2, radius * 2);
-  ctx.fillStyle = '#edf5ff';
+}
+function line(a, b, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 2.8, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = star.color + '99';
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(p.x - 8, p.y);
-  ctx.lineTo(p.x + 8, p.y);
-  ctx.moveTo(p.x, p.y - 7);
-  ctx.lineTo(p.x, p.y + 7);
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
   ctx.stroke();
-  if (star.id === selected) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 12, 0, TAU);
-    ctx.stroke();
+}
+function externalPoint() { return w < 550 ? {x: w * .82, y: 30} : {x: w * .865, y: h * .255}; }
+function intakeGroup() {
+  if (!deployCount || !visible.has('deploy')) return;
+  const p = externalPoint(), radius = Math.min(54, w * .05);
+  ctx.save();
+  ctx.strokeStyle = '#b7abcb50';
+  ctx.setLineDash([3, 5]);
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, radius, 0, TAU);
+  ctx.fillStyle = '#afcfff08';
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  // One symbol represents all observed external intake. Sender identities aren't in the logs.
+  orb(p, '#8bceff', 12);
+  if (labels) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f4f2f8';
+    ctx.font = '600 13px Inter, system-ui, sans-serif';
+    if (w < 550) {
+      ctx.textAlign = 'right';
+      ctx.fillText('External submitters', p.x - radius - 8, p.y + 4);
+      return;
+    }
+    ctx.fillText('External submitters', p.x, p.y + radius + 24);
+    ctx.font = '12px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#b0a5bf';
+    ctx.fillText(deployCount + (deployCount === 1 ? ' deploy' : ' deploys') + ' · last 60 s', p.x, p.y + radius + 44);
   }
 }
-// The entry point is a layout choice; the intake log identifies the receiving node only.
-function edgePoint(angle) {
-  const dx = Math.cos(angle),
-    dy = Math.sin(angle);
-  const radius = Math.min((w / 2 + 5) / Math.abs(dx), (h / 2 + 5) / Math.abs(dy));
-  return { x: w / 2 + dx * radius, y: h / 2 + dy * radius };
+function currentLinks() {
+  const notes = new Map(), receivers = new Set(), drawn = new Set();
+  for (const e of latest?.routes ?? []) {
+    const kind = visible.has(e.type) ? e.type : e.proposed && visible.has('proposal') ? 'proposal' : null;
+    const a = spots.get(e.from), b = spots.get(e.to);
+    if (!kind || !a || !b || (selected && e.from !== selected && e.to !== selected)) continue;
+    const key = e.from + '/' + e.to + '/' + kind;
+    if (!drawn.has(key)) line(a, b, signal[kind] + 'ce');
+    drawn.add(key);
+    if (kind === 'confirmation') receivers.add(e.to);
+    notes.set(e.to, kind === 'confirmation' ? 'confirmed' : kind === 'rejection' ? 'rejected' : 'received proposal');
+  }
+  return {notes, count: receivers.size};
 }
-
+function blockChip(author, count) {
+  if (!labels || !count || w < 660 || !author || latest.height == null) return;
+  const label = '#' + latest.height.toLocaleString('en-US') + ' · confirmed by ' + count;
+  ctx.font = '10px "IBM Plex Mono", monospace';
+  const width = ctx.measureText(label).width + 16;
+  const x = author.x - width - 25, y = author.y - 11;
+  if (x < 4 || y < 4 || y + 22 > h) return;
+  ctx.fillStyle = '#152526ed';
+  ctx.strokeStyle = '#4fc59399';
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, 22, 11);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#76d9b1';
+  ctx.fillText(label, x + 8, y + 14);
+}
 const verdictPhase = 0.56;
 function flight(f) {
   const fraction = (elapsed - f.start) / 2;
@@ -190,7 +164,20 @@ function flight(f) {
     (selected && f.from !== selected && f.to !== selected)
   )
     return;
-  const a = f.type === 'deploy' ? edgePoint(f.entryAngle) : spots.get(f.from),
+  if (f.type === 'proposal' && !f.to) {
+    const author = spots.get(f.from);
+    if (!author) return;
+    ctx.save();
+    ctx.globalAlpha = 1 - fraction;
+    ctx.strokeStyle = signal.proposal;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(author.x, author.y, 7 + fraction * 26, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  const a = f.type === 'deploy' ? externalPoint() : spots.get(f.from),
     b = spots.get(f.to);
   if (!a || !b) return;
   const dx = b.x - a.x,
@@ -225,43 +212,58 @@ function flight(f) {
   ctx.shadowBlur = 0;
 }
 function paint() {
-  if (!sky || !w || !h) return;
+  if (!w || !h) return;
   ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
-  ctx.drawImage(sky, 0, 0, w, h);
-  const g = geometry();
+  ctx.clearRect(0, 0, w, h);
   spots.clear();
-  for (const star of stars) {
-    pathStar(star, g);
-    spots.set(star.id, orbitPoint(star, star.phase + elapsed * star.speed, g));
-  }
+  for (const star of stars) spots.set(star.id, position(star));
+  const {notes, count} = currentLinks();
+  const author = visible.has('proposal') || notes.size ? latest?.author : null;
+  intakeGroup();
+  blockChip(spots.get(author), count);
   for (const f of flights) flight(f);
   const occupied = [];
   for (const star of stars) {
-    const p = spots.get(star.id);
-    ctx.globalAlpha = (selected && star.id !== selected) || star.issue ? 0.58 : 1;
-    starGlow(p, star);
-    if (labels) {
-      const name = nodeName(star.id);
-      ctx.font = '12px ui-monospace, monospace';
-      ctx.textAlign = 'left';
-      const size = ctx.measureText(name).width,
-        x = Math.max(5, Math.min(w - size - 6, p.x - size / 2));
-      let y = p.y + 22;
-      for (
-        let i = 0;
-        i < 4 && occupied.some((l) => x < l.x + l.w + 4 && x + size + 4 > l.x && Math.abs(y - l.y) < 14);
-        i++
-      )
-        y += 14;
-      occupied.push({ x, y, w: size });
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0b0e19';
-      ctx.strokeText(name, x, y);
-      ctx.fillStyle = star.color;
-      ctx.fillText(name, x, y);
-    }
+    const p = spots.get(star.id), proposer = star.id === author;
+    const color = nearColor(star);
+    ctx.globalAlpha = (selected && star.id !== selected) || noFeed(star) ? .45 : 1;
+    orb(p, color, proposer ? 26 : 20);
     ctx.globalAlpha = 1;
+    if (star.id === selected) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 13, 0, TAU);
+      ctx.stroke();
+    }
+    if (!labels) continue;
+    const name = shortName(star.id);
+    const role = star.role === 'Observer' ? 'Read-only' : star.role === 'Bootstrap' ? 'Seed' : star.role;
+    const subtitle = noFeed(star) ? 'No feed' : isTruncated(star) ? 'Partial feed' :
+      proposer && latest.height != null ? 'Proposer · block #' + latest.height.toLocaleString('en-US') :
+      [role, notes.get(star.id)].filter(Boolean).join(' · ');
+    ctx.textAlign = 'center';
+    ctx.font = '600 13px Inter, system-ui, sans-serif';
+    const width = Math.min(w - 12, Math.max(ctx.measureText(name).width, ctx.measureText(subtitle).width) + 6);
+    const x = Math.max(width / 2 + 4, Math.min(w - width / 2 - 4, p.x));
+    let y = proposer && w >= 550 && p.y > 76 ? p.y - 52 : p.y + (w < 550 ? 21 : 32);
+    y = Math.max(14, Math.min(h - 30, y));
+    for (const box of occupied) {
+      if (Math.abs(x - box.x) < (width + box.width) / 2 && Math.abs(y - box.y) < 34)
+        y = box.y + 37 < h - 24 ? box.y + 37 : box.y - 37;
+    }
+    occupied.push({x, y, width});
+    ctx.fillStyle = noFeed(star) ? '#c1b6d2' : '#f4f2f8';
+    ctx.fillText(name, x, y, w - 12);
+    ctx.fillStyle = '#ad9fb9';
+    ctx.font = '12px Inter, system-ui, sans-serif';
+    ctx.fillText(subtitle, x, y + 19, w - 12);
   }
+}
+function nearColor(star) {
+  if (star.role === 'Validator' || /validator/.test(star.id)) return '#c8bcff';
+  if (star.role === 'Bootstrap' || /bootstrap/.test(star.id)) return '#ffd9a0';
+  if (star.role === 'Observer' || /observer/.test(star.id)) return '#ffb3c1';
+  return '#80caff';
 }
 function step(t) {
   frame = 0;
@@ -295,38 +297,48 @@ function resize() {
   h = height;
   canvas.width = Math.round(w * dpr());
   canvas.height = Math.round(h * dpr());
-  sky = backdrop(w, h);
   paint();
   schedule();
 }
 new ResizeObserver(resize).observe(canvas);
+document.fonts.ready.then(paint);
 document.addEventListener('visibilitychange', resetFrame);
-canvas.addEventListener('click', (e) => {
+function hitNode(e) {
   const r = canvas.getBoundingClientRect();
   const hit = stars.find((s) => {
     const p = spots.get(s.id);
     return p && Math.hypot(e.clientX - r.left - p.x, e.clientY - r.top - p.y) < 20;
   });
-  if (hit) clickNode(hit.id);
+  return hit;
+}
+canvas.addEventListener('mousemove', e => {
+  const node = hitNode(e);
+  canvas.title = node ? node.id + ' · ' + (node.issue || node.role) : '';
+  canvas.style.cursor = node ? 'pointer' : '';
+});
+canvas.addEventListener('click', e => {
+  const node = hitNode(e);
+  if (node) clickNode(node.id);
 });
 globalThis.orbitalMap = {
   signal,
   nodeName,
   nodeColor,
-  setNodes(nodes) {
+  isTruncated,
+  setSnapshot(nodes, root) {
+    const knownLayout = nodes.length > 0 && nodes.every(n => localPositions[n.id]);
+    canvas.parentElement.style.setProperty('--map-rows', String(Math.ceil(nodes.length / 2)));
     stars = nodes.map((n, i) => {
-      const slot = named[n.id]?.slot ?? 5 + i,
-        phase = phases[slot] ?? (hash(n.id) / 4294967296) * TAU;
-      return {
-        ...n,
-        color: nodeColor(n.id),
-        phase,
-        tilt: tilt[slot] ?? -0.25,
-        radius: slot < 5 ? 0.36 + slot * 0.156 : 0.45 + (slot % 6) * 0.1,
-        flat: 0.85 + (slot % 3) * 0.09,
-        speed: (0.0097 + 0.0009 * (5 - (slot % 6))) * (slot % 2 ? 1 : -1),
-      };
+      if (knownLayout) {
+        const [x,y] = localPositions[n.id];
+        return {...n, index: i, x, y};
+      }
+      const angle = (i / nodes.length) * TAU - 2.3;
+      return {...n, index: i, x: .5 + .32 * Math.cos(angle), y: .49 + .29 * Math.sin(angle)};
     });
+    const blocks = globalThis.blockGroups(root.events).filter(g => !g.deploy);
+    latest = blocks.sort((a,b) => (b.height ?? -1) - (a.height ?? -1))[0] || null;
+    deployCount = root.counts?.deploy ?? 0;
     paint();
   },
   add(events, previous) {
@@ -344,7 +356,6 @@ globalThis.orbitalMap = {
       flights.push({
         ...e,
         start: elapsed + offset - (arrival ? 2 * verdictPhase : 0),
-        entryAngle: (hash(e.id + 'entry') / 4294967296) * TAU,
         bend: (hash(e.id) % 2 ? 1 : -1) * (0.09 + (hash(e.id + 'b') % 8) / 100),
       });
     }
@@ -352,6 +363,8 @@ globalThis.orbitalMap = {
   },
   clear() {
     flights = [];
+    latest = null;
+    deployCount = 0;
     paint();
   },
   setFilter(kinds, node) {

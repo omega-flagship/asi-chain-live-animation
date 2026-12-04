@@ -1,5 +1,6 @@
 """Serve the same OmegaHive view and assets on loopback for standalone observation."""
 import argparse
+import os
 from pathlib import Path
 
 from aiohttp import web
@@ -20,13 +21,14 @@ async def index(request):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=18764)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=os.getenv("OBSERVATORY_PORT", "18764"))
     args = parser.parse_args()
     app = web.Application()
     app.router.add_get("/api/view", snapshot)
     app.router.add_get("/", index)
     app.router.add_static("/", UI)
-    web.run_app(app, host="127.0.0.1", port=args.port)
+    web.run_app(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

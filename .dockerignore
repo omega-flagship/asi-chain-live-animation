@@ -1,0 +1,8 @@
+**
+!serve.py
+!app/
+!app/**
+!docker/
+!docker/shard_logs.py
+**/__pycache__/
+**/*.pyc
