@@ -94,10 +94,16 @@ class RemoteFeed:
             if self.identity != (network, shard):
                 self.history.clear()
                 self.identity = (network, shard)
-            data.update(state="partial", network=network, shard=shard, tip=status.get("latestBlockNumber"),
+            latest_height = status.get("latestBlockNumber")
+            if type(latest_height) is not int:
+                latest_height = status.get("lastFinalizedBlockNumber")
+            data.update(state="partial", network=network, shard=shard, tip=latest_height,
                         finalized=status.get("lastFinalizedBlockNumber"))
             blocks = await asyncio.to_thread(rpc_json, endpoint, "/blocks/10?view=summary")
             events, validators = rpc_proposals(blocks, shard)
+            if type(status.get("latestBlockNumber")) is not int:
+                latest_height = max((row["blockInfo"]["blockNumber"] for row in blocks), default=latest_height)
+                data["tip"] = latest_height
             self.history.update(events)
             self.history = {k: e for k, e in self.history.items() if now - 60_000 <= e["at"] <= now + 5_000}
             ordered = sorted(self.history.values(), key=lambda e: (e["at"], e["id"]))
