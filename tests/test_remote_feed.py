@@ -45,6 +45,7 @@ class RemoteTests(unittest.IsolatedAsyncioTestCase):
 
     def test_remote_url_validation(self):
         self.assertEqual(rpc_endpoint("https://rpc.example.org/node/api/").path, "/node/api")
-        for invalid in ("http://rpc.example.org", "https://user:pass@rpc.example.org", "file:///tmp/status"):
+        self.assertEqual(rpc_endpoint("http://rpc.example.org/node/api/").path, "/node/api")
+        for invalid in ("https://user:pass@rpc.example.org", "file:///tmp/status"):
             with self.assertRaises(ValueError):
                 rpc_endpoint(invalid)

@@ -61,7 +61,7 @@ docker compose up --build -d --wait remote
 
 Open [the remote observatory](http://127.0.0.1:18767/). It follows the public
 ASI testnet by default and can run alongside the local view. The container
-only needs outbound HTTPS. To follow your own F1R3node RPC, set its base URL:
+needs outbound HTTP or HTTPS. To follow your own F1R3node RPC, set its base URL:
 
 ```sh
 OBSERVATORY_REMOTE_URL=https://rpc.example.org docker compose up -d --wait remote
@@ -86,8 +86,8 @@ Open [the forwarded observatory](http://127.0.0.1:18769/). The shard-side
 collector reads its own logs through the existing Docker socket proxy.
 
 For a standalone or native OmegaHive installation, set `OBSERVATORY_REMOTE_URL`
-in the server or Hive launcher environment before starting it. Loopback HTTP is
-also supported for an SSH tunnel reachable from that process. Set
+in the server or Hive launcher environment before starting it. HTTP and HTTPS
+RPC base URLs are supported. Set
 `REMOTE_OBSERVATORY_PORT` to change the remote Compose view’s browser port.
 
 ## Run in Docker

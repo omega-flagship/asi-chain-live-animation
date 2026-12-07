@@ -2,7 +2,6 @@
 import asyncio
 import hashlib
 import http.client
-import ipaddress
 import json
 import os
 import re
@@ -17,14 +16,10 @@ from omega_shard_telemetry import ShardFeed
 def rpc_endpoint(url):
     endpoint = urlsplit(url.rstrip("/"))
     host = endpoint.hostname
-    try:
-        loopback = ipaddress.ip_address(host or "").is_loopback
-    except ValueError:
-        loopback = host == "localhost"
-    if (not host or (endpoint.scheme != "https" and not (endpoint.scheme == "http" and loopback))
+    if (not host or endpoint.scheme not in {"http", "https"}
             or endpoint.username is not None or endpoint.password is not None or endpoint.query or endpoint.fragment
             or any(c.isspace() for c in url)):
-        raise ValueError("Set the remote RPC to an HTTPS base URL or a loopback HTTP tunnel.")
+        raise ValueError("Set the remote RPC to an HTTP or HTTPS base URL.")
     return endpoint
 
 
